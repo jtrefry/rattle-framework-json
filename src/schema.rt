@@ -491,11 +491,59 @@ mod tests {
         }
     }
 
+    #[derive(Schema)]
+    /// Where it went.
+    #[allow(non_camel_case_types)]
+    enum Moved {
+        step(Step),
+        hop(Step),
+    }
+
+    #[test]
+    fn a_struct_has_one_description_for_each_name_it_goes_by() {
+        let mut types = Types::new();
+        Step::schema(&mut types);
+        Told::schema(&mut types);
+        let moved = to_string(&Moved::schema(&mut types)).unwrap();
+        let all = Value::Object(types.to_map());
+        // On its own, as `step` in both enums, and as `hop`.
+        for (name, start) in [
+            ("Step", r#"{"type":"object","properties":{"x""#),
+            ("Step2", r#"{"type":"object","properties":{"type":{"type":"string","enum":["step"]},"x""#),
+            ("Step3", r#"{"type":"object","properties":{"type":{"type":"string","enum":["hop"]},"x""#),
+        ] {
+            let shown = to_string(all.get(name).unwrap()).unwrap();
+            assert!(shown.starts_with(start), "{name}: {shown}");
+        }
+        assert!(all.get("Step4").is_none());
+        let known = format!("{moved}{}", to_string(&all).unwrap());
+        assert!(known.contains(r##""anyOf":[{"$ref":"#/components/schemas/Step2"},{"$ref":"#/components/schemas/Step3"}],"description":"Where it went.""##), "{known}");
+    }
+
     #[test]
     fn two_types_with_one_name_stay_apart() {
         let mut types = Types::new();
         Task::schema(&mut types);
         let second = other::Task::schema(&mut types);
         assert_eq!(to_string(&second).unwrap(), r##"{"$ref":"#/components/schemas/Task2"}"##);
+    }
+
+    #[test]
+    fn what_is_in_a_list_is_checked_too() {
+        let mut types = Types::new();
+        let tasks = <Vec<Task>>::schema(&mut types);
+        let pair = <(i64, String)>::schema(&mut types);
+        // Other programs read from this that a third is too many.
+        assert!(to_string(&pair).unwrap().contains(r#""items":false"#));
+        let check = |schema: &Value, text: &str| types.check(schema, &crate::from_str(text).unwrap());
+        let task = r#"{"title":"a","level":"Easy","steps":[]}"#;
+        assert_eq!(check(&tasks, &format!("[{task},{task}]")), Ok(()));
+        assert_eq!(check(&tasks, &format!("[{task},7]")), Err("$[1]: expected object".to_string()));
+        let inner = format!(r#"[{{"title":"a","level":"Hard","steps":[{task},{{"title":"b","level":"Odd","steps":[]}}]}}]"#);
+        assert_eq!(check(&tasks, &inner), Err("$[0].steps[1].level: not one of the names".to_string()));
+        assert_eq!(check(&pair, r#"[1,"a"]"#), Ok(()));
+        assert_eq!(check(&pair, r#"[1,2]"#), Err("$[1]: expected string".to_string()));
+        assert_eq!(check(&pair, r#"["a","a"]"#), Err("$[0]: expected integer".to_string()));
+        assert_eq!(check(&pair, r#"[1,"a",2]"#), Err("$: expected 2 items".to_string()));
     }
 }

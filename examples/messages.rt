@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+//! The samples in README.md about messages of several kinds and about schemas.
+
+#![dialect(Rust)]
+#![never_panics]
+
+use std::io::{stdout, Write};
+
+use json::{from_str, from_value, to_string, FromJson, Nothing, Schema, ToJson, Types};
+
+#[derive(FromJson, ToJson, Schema)]
+#[allow(non_camel_case_types)]
+enum ToServer {
+    say(Say),       // {"type":"say","text":"hello"}
+    leave(Nothing), // {"type":"leave"}
+}
+
+#[derive(FromJson, ToJson, Schema)]
+struct Say {
+    text: String,
+}
+
+#[derive(FromJson, Schema)]
+/// A thing to do.
+struct NewTask {
+    /// What to do.
+    title: String,
+    note: Option<String>,
+}
+
+fn main() {
+    let mut out = String::new();
+    for text in [r#"{"type":"say","text":"hello"}"#, r#"{"type":"leave"}"#, r#"{"type":"dance"}"#] {
+        let heard = from_str(text).map_err(|error| error.to_string());
+        match heard.and_then(|value| from_value(&value).map_err(|error| error.to_string())) {
+            Ok(ToServer::say(Say { text })) => out.push_str(&format!("say {text}\n")),
+            Ok(ToServer::leave(Nothing {})) => out.push_str("leave\n"),
+            Err(error) => out.push_str(&format!("refused: {error}\n")),
+        }
+    }
+    let mut types = Types::new();
+    let schema = NewTask::schema(&mut types);
+    out.push_str(&to_string(&schema).unwrap_or_default());
+    out.push('\n');
+    let _ = stdout().write_all(out.as_bytes());
+}
