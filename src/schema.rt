@@ -65,8 +65,14 @@ impl Types {
     }
 
     fn free_name(&self, base: &str) -> String {
-        let same = self.named.iter().filter(|one| one.base == base).count();
-        if same == 0 { base.to_string() } else { format!("{base}{}", same.saturating_add(1)) }
+        let mut name = base.to_string();
+        let mut next = 2usize;
+        // `Name2` may also be what another type is called.
+        while self.named.iter().any(|one| one.name == name) {
+            name = format!("{base}{next}");
+            next = next.saturating_add(1);
+        }
+        name
     }
 
     fn find(&self, schema: &Value) -> Option<&Named> {
@@ -434,6 +440,13 @@ mod tests {
         }
     }
 
+    mod numbered {
+        #[derive(crate::Schema)]
+        pub struct Task2 {
+            pub late: bool,
+        }
+    }
+
     #[test]
     fn a_struct_describes_itself_once() {
         let mut types = Types::new();
@@ -526,6 +539,19 @@ mod tests {
         Task::schema(&mut types);
         let second = other::Task::schema(&mut types);
         assert_eq!(to_string(&second).unwrap(), r##"{"$ref":"#/components/schemas/Task2"}"##);
+    }
+
+    #[test]
+    fn a_second_name_is_not_one_that_another_type_has() {
+        type Describe = fn(&mut Types) -> Value;
+        let (one, two, own): (Describe, Describe, Describe) = (Task::schema, other::Task::schema, numbered::Task2::schema);
+        for order in [[own, one, two], [one, own, two], [one, two, own]] {
+            let mut types = Types::new();
+            let mut names: Vec<String> = order.iter().map(|describe| to_string(&describe(&mut types)).unwrap()).collect();
+            names.sort();
+            names.dedup();
+            assert_eq!(names.len(), 3, "{names:?}");
+        }
     }
 
     #[test]
