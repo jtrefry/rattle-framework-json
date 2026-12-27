@@ -32,13 +32,19 @@ rattle_library(
     deps = ["@rattle//library/std"],
 )
 
-# The program in README.md.
-rattle_binary(
-    name = "task",
-    root = "examples/task.rt",
-    srcs = ["examples/task.rt"],
-    deps = [
-        ":json",
-        "@rattle//library/std",
-    ],
-)
+# The programs in README.md.
+[
+    rattle_binary(
+        name = name,
+        root = "examples/" + name + ".rt",
+        srcs = ["examples/" + name + ".rt"],
+        deps = [
+            ":json",
+            "@rattle//library/std",
+        ],
+    )
+    for name in [
+        "task",
+        "messages",
+    ]
+]

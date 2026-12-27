@@ -93,4 +93,26 @@ mod tests {
         let encoded = to_string(&value).unwrap();
         assert_eq!(from_str(&encoded).unwrap(), value);
     }
+
+    #[test]
+    fn every_character_that_json_forbids_is_escaped() {
+        for (character, escaped) in [
+            ('"', "\\\""), ('\\', "\\\\"), ('\u{8}', "\\b"), ('\u{c}', "\\f"), ('\n', "\\n"), ('\r', "\\r"), ('\t', "\\t"),
+            ('\0', "\\u0000"), ('\u{1}', "\\u0001"), ('\u{1f}', "\\u001f"), ('\u{7f}', "\\u007f"),
+        ] {
+            let text = format!("a{character}b");
+            let written = to_string(&Value::String(text.clone())).unwrap();
+            assert_eq!(written, format!("\"a{escaped}b\""));
+            assert_eq!(from_str(&written).unwrap(), Value::String(text.clone()));
+            // The name of a field too.
+            assert_eq!(to_string(&Value::Object(vec![(text, Value::Null)])).unwrap(), format!("{{\"a{escaped}b\":null}}"));
+        }
+    }
+
+    #[test]
+    fn commas_go_between_and_nowhere_else() {
+        for text in ["[]", "[1]", "[1,2,3]", "{}", r#"{"a":1}"#, r#"{"a":[],"b":{},"c":null}"#] {
+            assert_eq!(to_string(&from_str(text).unwrap()).unwrap(), text);
+        }
+    }
 }

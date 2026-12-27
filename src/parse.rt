@@ -339,4 +339,47 @@ mod tests {
         assert!(from_str("-01").is_err());
         assert_eq!(from_str("0").unwrap(), Value::Number(Number::I64(0)));
     }
+
+    #[test]
+    fn spaces_may_be_anywhere_between() {
+        let tight = from_str(r#"{"a":[1,2],"b":{}}"#).unwrap();
+        for space in [" ", "\n", "\r", "\t", " \n\r\t "] {
+            let spaced = ["", "{", "\"a\"", ":", "[", "1", ",", "2", "]", ",", "\"b\"", ":", "{", "}", "}", ""].join(space);
+            assert_eq!(from_str(&spaced).unwrap(), tight, "{spaced:?}");
+        }
+        assert_eq!(from_str(" [ ] ").unwrap(), Value::Array(Vec::new()));
+        // No other kind of space.
+        assert!(from_str("[1,\u{a0}2]").is_err() && from_str("[1,\u{c}2]").is_err());
+    }
+
+    #[test]
+    fn many_short_lists_are_not_deep() {
+        let wide = format!("[{}[]]", "[[]],".repeat(MAX_DEPTH * 2));
+        assert!(from_str(&wide).is_ok());
+        let objects = format!("{}1{}", "{\"a\":".repeat(MAX_DEPTH + 1), "}".repeat(MAX_DEPTH + 1));
+        assert!(from_str(&objects).is_err());
+    }
+
+    #[test]
+    fn reads_every_escape() {
+        let text = r#""\"\\\/\b\f\n\r\t\u00e9\u00E9\u00Af""#;
+        assert_eq!(from_str(text).unwrap(), Value::String("\"\\/\u{8}\u{c}\n\r\t\u{e9}\u{e9}\u{af}".to_string()));
+        for bad in [r#""\x""#, r#""\u12""#, r#""\u12g4""#, r#""\ude00""#, r#""\ud83d\u0041""#, "\"a\nb\"", "\"a\u{1}b\"", "\"a"] {
+            assert!(from_str(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn reads_numbers_as_json_has_them() {
+        for (text, number) in [
+            ("-7", Number::I64(-7)), ("9223372036854775807", Number::I64(i64::MAX)), ("-9223372036854775808", Number::I64(i64::MIN)),
+            ("0.5", Number::F64(0.5)), ("-0.25", Number::F64(-0.25)), ("1e3", Number::F64(1000.0)), ("1E+3", Number::F64(1000.0)),
+            ("25e-1", Number::F64(2.5)), ("1.5e2", Number::F64(150.0)), ("9223372036854775808", Number::F64(9223372036854775808.0)),
+        ] {
+            assert_eq!(from_str(text).unwrap(), Value::Number(number), "{text}");
+        }
+        for bad in ["-", "+1", ".5", "1.", "1.e2", "1e", "1e+", "00", "0x1", "NaN", "1 2"] {
+            assert!(from_str(bad).is_err(), "{bad}");
+        }
+    }
 }

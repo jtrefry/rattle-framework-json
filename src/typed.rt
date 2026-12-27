@@ -617,6 +617,24 @@ mod tests {
         assert!(from_value::<(i64, i64)>(&from_str("[1,2,3]").unwrap()).is_err());
     }
 
+    #[test]
+    fn a_longer_tuple_keeps_its_order() {
+        let round = |text: &str| {
+            let value = from_str(text).unwrap();
+            assert!(from_value::<(i64, bool)>(&value).is_err());
+            value
+        };
+        let (three, four, five) = (round(r#"[1,"a",true]"#), round(r#"[1,"a",true,2]"#), round(r#"[1,"a",true,2,"b"]"#));
+        let a = || "a".to_string();
+        assert_eq!(from_value::<(i64, String, bool)>(&three).unwrap(), (1, a(), true));
+        assert_eq!(from_value::<(i64, String, bool, i64)>(&four).unwrap(), (1, a(), true, 2));
+        assert_eq!(from_value::<(i64, String, bool, i64, String)>(&five).unwrap(), (1, a(), true, 2, "b".to_string()));
+        assert_eq!(to_value(&(1i64, a(), true)), three);
+        assert_eq!(to_value(&(1i64, a(), true, 2i64)), four);
+        assert_eq!(to_value(&(1i64, a(), true, 2i64, "b".to_string())), five);
+        assert_eq!(from_value::<(i64, String, i64)>(&three).unwrap_err().path(), "$[2]");
+    }
+
     #[derive(ToJson)]
     struct Borrowed<'a> {
         text: &'a str,

@@ -498,4 +498,21 @@ mod tests {
         let second = other::Task::schema(&mut types);
         assert_eq!(to_string(&second).unwrap(), r##"{"$ref":"#/components/schemas/Task2"}"##);
     }
+
+    #[test]
+    fn what_is_in_a_list_is_checked_too() {
+        let mut types = Types::new();
+        let tasks = <Vec<Task>>::schema(&mut types);
+        let pair = <(i64, String)>::schema(&mut types);
+        let check = |schema: &Value, text: &str| types.check(schema, &crate::from_str(text).unwrap());
+        let task = r#"{"title":"a","level":"Easy","steps":[]}"#;
+        assert_eq!(check(&tasks, &format!("[{task},{task}]")), Ok(()));
+        assert_eq!(check(&tasks, &format!("[{task},7]")), Err("$[1]: expected object".to_string()));
+        let inner = format!(r#"[{{"title":"a","level":"Hard","steps":[{task},{{"title":"b","level":"Odd","steps":[]}}]}}]"#);
+        assert_eq!(check(&tasks, &inner), Err("$[0].steps[1].level: not one of the names".to_string()));
+        assert_eq!(check(&pair, r#"[1,"a"]"#), Ok(()));
+        assert_eq!(check(&pair, r#"[1,2]"#), Err("$[1]: expected string".to_string()));
+        assert_eq!(check(&pair, r#"["a","a"]"#), Err("$[0]: expected integer".to_string()));
+        assert_eq!(check(&pair, r#"[1,"a",2]"#), Err("$: expected 2 items".to_string()));
+    }
 }
