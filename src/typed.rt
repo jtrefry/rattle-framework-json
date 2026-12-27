@@ -602,7 +602,7 @@ mod tests {
             assert_eq!(to_string(&to_value(&told)).unwrap(), text);
             assert_eq!(from_value::<Told>(&from_str(text).unwrap()).unwrap(), told);
         }
-        for bad in [r#"{"x":1}"#, r#"{"type":"fly"}"#, r#"{"type":"rest","x":1}"#, r#"{"type":"step"}"#, r#""step""#] {
+        for bad in [r#"{"x":1}"#, r#"{"type":"fly"}"#, r#"{"type":"rest","x":1}"#, r#"{"type":"step"}"#, r#""step""#, r#"{"type":"rest","type":"rest"}"#] {
             assert!(from_value::<Told>(&from_str(bad).unwrap()).is_err(), "{bad}");
         }
     }

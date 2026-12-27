@@ -354,8 +354,13 @@ mod tests {
 
     #[test]
     fn many_short_lists_are_not_deep() {
-        let wide = format!("[{}[]]", "[[]],".repeat(MAX_DEPTH * 2));
-        assert!(from_str(&wide).is_ok());
+        for lists in ["[[]],", "[[]],[],"] {
+            let wide = format!("[{}[]]", lists.repeat(MAX_DEPTH * 2));
+            assert!(from_str(&wide).is_ok());
+            // They do not make room for deeper ones either.
+            let deep = format!("[{}{}{}]", lists.repeat(MAX_DEPTH * 2), "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
+            assert!(from_str(&deep).is_err());
+        }
         let objects = format!("{}1{}", "{\"a\":".repeat(MAX_DEPTH + 1), "}".repeat(MAX_DEPTH + 1));
         assert!(from_str(&objects).is_err());
     }
