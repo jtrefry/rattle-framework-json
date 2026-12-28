@@ -104,7 +104,7 @@ The names follow Rust's [`serde_json`](https://docs.rs/serde_json) where possibl
 | The same field twice | An error |
 | A required field is missing | An error with the field's name. Only an `Option` can be left out |
 | The wrong type, even deep inside | An error with its position, such as `$.tags[1]: expected a string` |
-| A number that does not fit the type | An error. The number is never cut down to fit |
+| A number outside the type's range | An error. The number is not rounded or truncated to fit. An `f64` can still become infinity when the JSON number is too large, such as `1e999`. Writing infinity back out is an error |
 | Text that is not JSON | An error with a short reason |
 
 ## Which types you can use
