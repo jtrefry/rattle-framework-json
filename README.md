@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#add-it-to-your-app">Add it to your app</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
+  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#how-do-i-add-this-library-to-my-app">How do I add this library to my app?</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
 </p>
 
 ## The design
@@ -146,17 +146,23 @@ struct NewTask {
 - `T::schema(&mut types)` returns a reference to the schema, and `Types::to_map` returns all the schemas that were collected.
 - `types.check(&schema, &value)` is useful in tests. It tells you how a piece of JSON differs from the schema, such as `$.steps[2]: missing title`.
 
-## Add it to your app
+## How do I add this library to my app?
 
-If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this in the app's folder:
+You can add this library with the framework script, or you can set the app up by hand. The Bazel module name is `rattle_framework_json`.
+
+### How do I add it with the script?
+
+If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this command in the app's folder:
 
 ```sh
 python3 libs/rattle-framework/scripts/app.py add json
 ```
 
-It also adds any other libraries that this one needs.
+The script also adds any other libraries that this one needs.
 
-If you set up your app by hand, add this to `MODULE.bazel`, and add `@rattle_framework_json//:json` to the `deps` in `BUILD.bazel`:
+### How do I add it by hand?
+
+If you set up your app by hand, clone this library so that it sits next to the app. Then add this to `MODULE.bazel`, and add `@rattle_framework_json//:json` to the `deps` in `BUILD.bazel`:
 
 ```
 bazel_dep(name = "rattle_framework_json")
@@ -166,7 +172,9 @@ local_path_override(
 )
 ```
 
-For the shared registry and clone instructions, see [Start an app](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md). This library's module is `rattle_framework_json`.
+### Where are the shared clone and registry instructions?
+
+[Start an app](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) has the shared instructions for a hand-built app. That page covers cloning a library, and it covers the unofficial community registry. Use the module name `rattle_framework_json` with those instructions.
 
 ## Run the example yourself
 
