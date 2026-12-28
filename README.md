@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#add-it-to-your-app">Add it to your app</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
+  <a href="#the-design">The design</a> · <a href="#an-example">Example</a> · <a href="#what-is-included">What is included</a> · <a href="#how-do-i-add-this-library-to-my-app">How do I add this library to my app?</a> · <a href="https://github.com/jtrefry/rattle-framework">All libraries</a>
 </p>
 
 ## The design
@@ -96,16 +96,17 @@ CI builds this program on every change, and the compiler proves that it cannot p
 
 The names follow Rust's [`serde_json`](https://docs.rs/serde_json) where possible.
 
-## What happens when the JSON is wrong
+## What happens when the JSON is wrong?
 
-| Problem | What you get |
-|---|---|
-| A misspelled field | An error with the field's name |
-| The same field twice | An error |
-| A required field is missing | An error with the field's name. Only an `Option` can be left out |
-| The wrong type, even deep inside | An error with its position, such as `$.tags[1]: expected a string` |
-| A number outside the type's range | An error. The number is not rounded or truncated to fit. An `f64` can still become infinity when the JSON number is too large, such as `1e999`. Writing infinity back out is an error |
-| Text that is not JSON | An error with a short reason |
+The library checks the JSON against your type. When a value does not match, it returns an error instead of dropping the field or guessing a replacement.
+
+A misspelled field is an error, and the message includes the field's name. The same field twice is an error. A required field that is missing is an error with the field's name. Only an `Option` field can be left out. The wrong type is an error even when the mistake is nested, and the message includes the position, such as `$.tags[1]: expected a string`. Text that is not JSON is an error with a short reason.
+
+### What happens when a number is outside the type's range?
+
+A whole number that does not fit the type is an error. For example, `256` does not fit in a `u8`. The library does not round or truncate the number to make it fit.
+
+An `f64` follows a different rule. A JSON number that is too large for a finite `f64`, such as `1e999`, is read as infinity. JSON has no infinity value, so writing that `f64` back out is an error.
 
 ## Which types you can use
 
@@ -146,17 +147,23 @@ struct NewTask {
 - `T::schema(&mut types)` returns a reference to the schema, and `Types::to_map` returns all the schemas that were collected.
 - `types.check(&schema, &value)` is useful in tests. It tells you how a piece of JSON differs from the schema, such as `$.steps[2]: missing title`.
 
-## Add it to your app
+## How do I add this library to my app?
 
-If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this in the app's folder:
+You can add this library with the framework script, or you can set the app up by hand. The Bazel module name is `rattle_framework_json`.
+
+### How do I add it with the script?
+
+If you created your app with [rattle-framework](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md), run this command in the app's folder:
 
 ```sh
 python3 libs/rattle-framework/scripts/app.py add json
 ```
 
-It also adds any other libraries that this one needs.
+The script also adds any other libraries that this one needs.
 
-If you set up your app by hand, add this to `MODULE.bazel`, and add `@rattle_framework_json//:json` to the `deps` in `BUILD.bazel`:
+### How do I add it by hand?
+
+If you set up your app by hand, clone this library so that it sits next to the app. Then add this to `MODULE.bazel`, and add `@rattle_framework_json//:json` to the `deps` in `BUILD.bazel`:
 
 ```
 bazel_dep(name = "rattle_framework_json")
@@ -166,7 +173,9 @@ local_path_override(
 )
 ```
 
-Rattle does not have a package registry yet, so your app has to list the folder of every library it uses.
+### Where are the shared clone and registry instructions?
+
+[Start an app](https://github.com/jtrefry/rattle-framework/blob/main/docs/start.md) has the shared instructions for a hand-built app. That page covers cloning a library, and it covers the unofficial community registry. Use the module name `rattle_framework_json` with those instructions.
 
 ## Run the example yourself
 
