@@ -14,12 +14,16 @@ pub struct Error {
 
 impl Error {
     /// Build an error with a short reason.
-    pub fn new(message: &'static str) -> Error {
+    pub fn new(message: &'static str) -> Error
+        ensures { result.message ≡ message }
+    {
         Error { message }
     }
 
     /// Reason text.
-    pub fn message(&self) -> &'static str {
+    pub fn message(&self) -> &'static str
+        ensures { result ≡ self.now.message }
+    {
         self.message
     }
 }

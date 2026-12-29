@@ -17,7 +17,9 @@ pub enum Number {
 impl Number {
     /// Integer value, if this number is an `i64`.
     #[never_panics]
-    pub fn as_i64(&self) -> Option<i64> {
+    pub fn as_i64(&self) -> Option<i64>
+        ensures { elim self.now [ types.value-Number.I64 number ↦ result ≡ Some number | types.value-Number.F64 _ ↦ result ≡ None ] }
+    {
         match self {
             Number::I64(value) => Some(*value),
             Number::F64(_) => None,
@@ -57,7 +59,9 @@ impl Value {
 
     /// Bool, if this value is a bool.
     #[never_panics]
-    pub fn as_bool(&self) -> Option<bool> {
+    pub fn as_bool(&self) -> Option<bool>
+        ensures { elim self.now [ types.value-Value.Bool value ↦ result ≡ Some value | _ ↦ result ≡ None ] }
+    {
         match self {
             Value::Bool(value) => Some(*value),
             _ => None,
