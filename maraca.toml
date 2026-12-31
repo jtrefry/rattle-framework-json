@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "rattle_framework_json"
+crate_name = "json"
+version = "0.4.0"
+edition = "2026"
+kind = "lib"
+description = "Turns JSON into typed Rattle values and back, with errors that name the field (mirror of jtrefry/rattle-framework-json)."
+license = "MIT"
+repository = "https://github.com/jtrefry/rattle-framework-json"
+keywords = ["framework", "verified", "json", "schema"]
+const_eval = false
+unproved_tests = ["dict_tests", "error-tests", "parse-tests", "schema-tests", "tests", "typed-tests", "value-tests", "write-tests"]
+
+[toolchain]
+rattle = "0.1.0"
+require_proved = true
+
+[dependencies]
