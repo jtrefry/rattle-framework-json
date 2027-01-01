@@ -1,0 +1,254 @@
+-- SPDX-License-Identifier: MIT
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌
+from Rattle.core.specs.Numbers.Decimal use of_integer, of_natural
+pub use Rattle.core.specs.Numbers.F64 as f64
+pub use Rattle.core.specs.Numbers.F64.Plain as plain_floats
+pub use Rattle.core.specs.Numbers.FloatDigits as float_digits
+from RattleOwnership.References use MutValue, RefValue
+from native.Bool use eqb, ltb
+from native.List use drop, take
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from native.List use length
+from std.Path use ◌≡◌
+from text.TextBytes use bytes
+use Rattle.json.types as types
+from Rattle.core.specs.Text.Char use is_whitespace
+from Rattle.core.specs.Text.Str.Pattern use Trims
+-- What `Dict` says of its entries, in the words of the map inside it.
+pub use Rattle.std.specs.Collections.BTree as btree
+pub use Rattle.std.specs.Collections.Entries as entries
+pub use Rattle.std.specs.Collections.Walking as walking
+pub use Rattle.std.specs.Collections.Dropping as dropping
+pub from Rattle.std.specs.Collections.Query use against
+
+-- What a borrowed value is before you change it.
+abbrev pub lent_old : {V : Type 0} → Option (MutValue V) → Option V
+lent_old none = none
+lent_old (some value) = some value.old
+
+abbrev pub or_else : {V : Type 0} → Option V → V → V
+or_else none value = value
+or_else (some found) _ = found
+
+-- ---- Text
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same [] (_ ∷ _) = false
+same (_ ∷ _) [] = false
+same (a ∷ one) (b ∷ other) = eqb a b && same one other
+
+-- ---- Objects
+
+-- The value of the first field with this name.
+abbrev pub first_named : {A : Type 0} → List ℕ → List (List ℕ × A) → Option (RefValue A)
+first_named _ [] = none
+first_named name ((key , value) ∷ rest) = cond (same key name) (some (record { now = value })) (first_named name rest)
+
+abbrev pub is_named : {A : Type 0} → List ℕ → List (List ℕ × A) → Bool
+is_named _ [] = false
+is_named name ((key , _) ∷ rest) = same key name || is_named name rest
+
+abbrev pub is_allowed : List ℕ → List (RefValue (List ℕ)) → Bool
+is_allowed _ [] = false
+is_allowed key (name ∷ rest) = same name.now key || is_allowed key rest
+
+-- Every key is an allowed one, and none of them is in `seen` or comes twice.
+abbrev pub fits : {A : Type 0} → (allowed : List (RefValue (List ℕ))) → (seen left : List (List ℕ × A)) → Bool
+fits _ _ [] = true
+fits allowed seen ((key , value) ∷ rest) =
+    is_allowed key allowed && cond (is_named key seen) false (fits allowed (seen ++ (key , value) ∷ []) rest)
+
+-- The fields of an object, and none for any other value.
+abbrev pub fields_of : types.value-Value → List (List ℕ × types.value-Value)
+fields_of (types.value-Value.Object map) = types.value-Value-Object-pair-list-view map
+fields_of _ = []
+
+abbrev pub object : List (List ℕ × types.value-Value) → types.value-Value
+object fields = types.value-Value.Object (types.value-Value-Object-pair-list-back fields)
+
+-- An object with only these fields, none of them twice.
+abbrev pub has_only : List (RefValue (List ℕ)) → types.value-Value → Bool
+has_only allowed (types.value-Value.Object map) = fits allowed [] (types.value-Value-Object-pair-list-view map)
+has_only _ _ = false
+
+-- ---- The field `type`, which names the variant of an enum of structs
+
+abbrev pub tagged : List ℕ → types.value-Value → types.value-Value
+tagged name inner = object ((bytes "type" , types.value-Value.String name) ∷ fields_of inner)
+
+abbrev pub others : {A : Type 0} → List ℕ → List (List ℕ × A) → List (List ℕ × A)
+others _ [] = []
+others name ((key , value) ∷ rest) = cond (same key name) (others name rest) ((key , value) ∷ others name rest)
+
+-- The name in `type` and the other fields, if `type` is a string and is there once.
+abbrev pub split_tag : Option (RefValue types.value-Value) → (all rest : List (List ℕ × types.value-Value))
+    → Option (List ℕ × List (List ℕ × types.value-Value))
+split_tag (some (record { now = types.value-Value.String name })) all rest =
+    cond (eqb (length all) (length rest + 1)) (some (name , rest)) none
+split_tag _ _ _ = none
+
+abbrev pub untagged : types.value-Value → Option (List ℕ × List (List ℕ × types.value-Value))
+untagged value = split_tag (first_named (bytes "type") (fields_of value)) (fields_of value) (others (bytes "type") (fields_of value))
+
+-- ---- Errors
+
+-- The path of a field, and of an item, in front of the path inside it.
+abbrev pub in_field : List ℕ → List ℕ → List ℕ
+in_field name path = bytes "." ++ name ++ path
+
+abbrev pub in_item : ℕ → List ℕ → List ℕ
+in_item index path = bytes "[" ++ of_natural index ++ bytes "]" ++ path
+
+-- ---- Names
+
+-- A Rattle keyword as a field: `r#type` is `type`, and `self_` is `self`.
+abbrev pub json_name : List ℕ → List ℕ
+json_name name =
+    cond (same name (bytes "self_")) (bytes "self")
+      (cond (same name (bytes "super_")) (bytes "super")
+        (cond (same name (bytes "crate_")) (bytes "crate")
+          (cond (same (take 2 name) (bytes "r#")) (drop 2 name) name)))
+
+-- ---- Schemas
+
+abbrev pub array : List types.value-Value → types.value-Value
+array items = types.value-Value.Array (types.value-Value-list-back items)
+
+abbrev pub owned : List (RefValue (List ℕ) × types.value-Value) → List (List ℕ × types.value-Value)
+owned [] = []
+owned ((name , value) ∷ rest) = (name.now , value) ∷ owned rest
+
+abbrev pub of_type : List ℕ → types.value-Value
+of_type name = object ((bytes "type" , types.value-Value.String name) ∷ [])
+
+abbrev pub reference : List ℕ → types.value-Value
+reference name = object ((bytes "$ref" , types.value-Value.String (bytes "#/components/schemas/" ++ name)) ∷ [])
+
+-- One more line of a doc comment. An empty one adds nothing, and a space goes between two others.
+abbrev pub add_line : List ℕ → List ℕ → List ℕ
+add_line words [] = words
+add_line [] (byte ∷ line) = byte ∷ line
+add_line (first ∷ words) (byte ∷ line) = (first ∷ words) ++ bytes " " ++ byte ∷ line
+
+-- The lines of a doc comment as one text, each without the spaces around it.
+abbrev pub Words : List (RefValue (List ℕ)) → (before after : List ℕ) → Type 0
+Words [] before after = after ≡ before
+Words (doc ∷ rest) before after =
+    (line : List ℕ) × Trims is_whitespace doc.now line × Words rest (add_line before line) after
+
+-- A schema's fields, with its description last if it has one.
+abbrev pub described : List ℕ → List (List ℕ × types.value-Value) → List (List ℕ × types.value-Value)
+described [] fields = fields
+described (byte ∷ words) fields = fields ++ (bytes "description" , types.value-Value.String (byte ∷ words)) ∷ []
+
+abbrev pub texts : List (RefValue (List ℕ)) → List types.value-Value
+texts [] = []
+texts (name ∷ rest) = types.value-Value.String name.now ∷ texts rest
+
+abbrev pub properties : List types.schema-Field → List (List ℕ × types.value-Value)
+properties [] = []
+properties (field ∷ rest) = (field.name.now , field.schema) ∷ properties rest
+
+abbrev pub required : List types.schema-Field → List types.value-Value
+required [] = []
+required (field ∷ rest) = cond field.required (types.value-Value.String field.name.now ∷ required rest) (required rest)
+
+-- A struct has exactly its fields. One that may be left out is not in `required`.
+abbrev pub struct_parts : List types.schema-Field → List (List ℕ × types.value-Value)
+struct_parts fields =
+    (bytes "type" , types.value-Value.String (bytes "object")) ∷ (bytes "properties" , object (properties fields))
+    ∷ (bytes "required" , array (required fields)) ∷ (bytes "additionalProperties" , types.value-Value.Bool false) ∷ []
+
+abbrev pub enum_parts : List (RefValue (List ℕ)) → List (List ℕ × types.value-Value)
+enum_parts names = (bytes "type" , types.value-Value.String (bytes "string")) ∷ (bytes "enum" , array (texts names)) ∷ []
+
+abbrev pub schemas : List types.schema-Named → List (List ℕ × types.value-Value)
+schemas [] = []
+schemas (one ∷ rest) = (one.name , one.schema) ∷ schemas rest
+
+-- ---- Writing
+
+-- A hexadecimal digit, in lower case.
+abbrev pub hex_digit : ℕ → ℕ
+hex_digit n = cond (ltb n 10) (48 + n) (87 + n)
+
+-- What stands for a byte in a string, or nothing if it stays as it is. JSON asks for an escape of `"`, `\` and
+-- each control character.
+abbrev pub escape : ℕ → List ℕ
+escape byte =
+    cond (eqb byte 34) (92 ∷ 34 ∷ [])
+      (cond (eqb byte 92) (92 ∷ 92 ∷ [])
+        (cond (eqb byte 8) (bytes "\\b")
+          (cond (eqb byte 12) (bytes "\\f")
+            (cond (eqb byte 10) (bytes "\\n")
+              (cond (eqb byte 13) (bytes "\\r")
+                (cond (eqb byte 9) (bytes "\\t")
+                  (cond (ltb byte 32 || eqb byte 127)
+                    (bytes "\\u00" ++ hex_digit (byte / 16) ∷ hex_digit (byte % 16) ∷ []) [])))))))
+
+abbrev pub or_itself : ℕ → List ℕ → List ℕ
+or_itself byte [] = byte ∷ []
+or_itself _ (first ∷ rest) = first ∷ rest
+
+abbrev pub escaped : List ℕ → List ℕ
+escaped [] = []
+escaped (byte ∷ rest) = or_itself byte (escape byte) ++ escaped rest
+
+abbrev pub quoted : List ℕ → List ℕ
+quoted text = bytes "\"" ++ escaped text ++ bytes "\""
+
+abbrev pub number : types.value-Number → List ℕ
+number (types.value-Number.I64 n) = of_integer n
+number (types.value-Number.F64 x) = float_digits.text float_digits.binary64 (f64.to_bits x)
+
+abbrev pub is_finite_number : types.value-Number → Bool
+is_finite_number (types.value-Number.I64 _) = true
+is_finite_number (types.value-Number.F64 x) = plain_floats.is_finite x
+
+-- Nothing in front of the first item, and a comma in front of each other one.
+abbrev pub comma : (is_first : Bool) → List ℕ
+comma true = []
+comma false = bytes ","
+
+abbrev mutual
+  -- A value as JSON, with no spaces.
+  pub written : types.value-Value → List ℕ
+  written types.value-Value.Null = bytes "null"
+  written (types.value-Value.Bool true) = bytes "true"
+  written (types.value-Value.Bool false) = bytes "false"
+  written (types.value-Value.Number n) = number n
+  written (types.value-Value.String text) = quoted text
+  written (types.value-Value.Array all) = bytes "[" ++ items true all ++ bytes "]"
+  written (types.value-Value.Object all) = bytes "{" ++ fields true all ++ bytes "}"
+
+  pub items : (is_first : Bool) → types.value-Value-list → List ℕ
+  items _ types.value-Value-list-nil = []
+  items is_first (types.value-Value-list-cons item rest) = comma is_first ++ written item ++ items false rest
+
+  pub fields : (is_first : Bool) → types.value-Value-Object-pair-list → List ℕ
+  fields _ types.value-Value-Object-pair-list-nil = []
+  fields is_first (types.value-Value-Object-pair-list-cons (types.value-Value-Object-pair-make key item) rest) =
+      comma is_first ++ quoted key ++ bytes ":" ++ written item ++ fields false rest
+
+-- JSON has no infinity and nothing for a number that is none. This says that there is no such number in a value.
+abbrev mutual
+  pub is_finite : types.value-Value → Bool
+  is_finite types.value-Value.Null = true
+  is_finite (types.value-Value.Bool _) = true
+  is_finite (types.value-Value.Number n) = is_finite_number n
+  is_finite (types.value-Value.String _) = true
+  is_finite (types.value-Value.Array all) = are_finite all
+  is_finite (types.value-Value.Object all) = have_finite all
+
+  pub are_finite : types.value-Value-list → Bool
+  are_finite types.value-Value-list-nil = true
+  are_finite (types.value-Value-list-cons item rest) = is_finite item && are_finite rest
+
+  pub have_finite : types.value-Value-Object-pair-list → Bool
+  have_finite types.value-Value-Object-pair-list-nil = true
+  have_finite (types.value-Value-Object-pair-list-cons (types.value-Value-Object-pair-make _ item) rest) =
+      is_finite item && have_finite rest

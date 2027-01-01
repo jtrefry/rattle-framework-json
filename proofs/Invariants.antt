@@ -1,0 +1,104 @@
+-- SPDX-License-Identifier: MIT
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Rattle.core.specs.Text.Str use IsBoundary, between
+from Rattle.json.crate.given use
+    schema-impl-Types-to_map-given, schema-object-given, schema-schema_enum-given, schema-schema_struct-given, schema-words_of-given,
+    typed-expect_fields-given, typed-is_allowed-given, typed-untagged-given, value-first_named-given, write-escape_into-given, write-write_fields-given, write-write_items-given
+from Rattle.json.specs use
+    Words, are_finite, escaped, fields, first_named, fits, have_finite, items, is_allowed, others, owned, properties, required, schemas, texts
+from Rattle.json.types use value-Value-Object-pair-list-back, value-Value-list-back
+from native.List use drop, length, take
+from std.Bool use true
+from std.List use [], ◌++◌
+from std.Path use ◌≡◌
+from text.TextBytes use bytes
+
+-- A field that is not among the ones read so far is found in what is left, or not at all.
+abbrev pub value-first_named {𝓁} : value-first_named-given {𝓁, _}
+value-first_named = record {
+  loop-key = λ now. first_named now.args.name.now now.key-iterator ≡ first_named now.args.name.now now.args.map.now;
+}
+
+abbrev pub typed-is_allowed {𝓁} : typed-is_allowed-given {𝓁, _}
+typed-is_allowed = record {
+  loop-name = λ now. is_allowed now.args.key.now now.name-iterator ≡ is_allowed now.args.key.now now.args.allowed.now;
+}
+
+-- `before` counts the fields read so far, and all of them fit.
+abbrev pub typed-expect_fields {𝓁} : typed-expect_fields-given {𝓁, _}
+typed-expect_fields = record {
+  loop-key = λ now.
+      (now.before + length now.key-iterator ≡ length now.map.now)
+      × (take now.before now.map.now ++ now.key-iterator ≡ now.map.now)
+      × (fits now.args.allowed.now (take now.before now.map.now) now.key-iterator ≡ fits now.args.allowed.now [] now.map.now);
+}
+
+-- What is kept, and what is left without its `type`, are always the same together.
+abbrev pub typed-untagged {𝓁} : typed-untagged-given {𝓁, _}
+typed-untagged = record {
+  loop-key = λ now. now.others ++ others (bytes "type") now.key-iterator ≡ others (bytes "type") now.map.now;
+}
+
+-- ---- Schemas: what is written, and what is left to write, are always the same together.
+
+abbrev pub schema-impl-Types-to_map {𝓁} : schema-impl-Types-to_map-given {𝓁, _}
+schema-impl-Types-to_map = record {
+  loop-one = λ now. now.out ++ schemas now.one-iterator ≡ schemas now.args.self.now.named;
+}
+
+abbrev pub schema-object {𝓁} : schema-object-given {𝓁, _}
+schema-object = record {
+  loop-name = λ now. now.out ++ owned now.name-iterator ≡ owned now.args.fields;
+}
+
+abbrev pub schema-words_of {𝓁} : schema-words_of-given {𝓁, _}
+schema-words_of = record {
+  loop-line = λ now. (after : _) → Words now.line-iterator now.words after → Words now.args.docs.now [] after;
+}
+
+abbrev pub schema-schema_enum {𝓁} : schema-schema_enum-given {𝓁, _}
+schema-schema_enum = record {
+  loop-name = λ now. now.names ++ texts now.name-iterator ≡ texts now.args.variants.now;
+}
+
+abbrev pub schema-schema_struct {𝓁} : schema-schema_struct-given {𝓁, _}
+schema-schema_struct = record {
+  loop-name = λ now.
+      (now.properties ++ properties now.name-iterator ≡ properties now.args.fields)
+      × (now.required ++ required now.name-iterator ≡ required now.args.fields);
+}
+
+-- ---- Writing
+
+-- What was added so far and the plain text that is not copied yet are the
+-- escaped form of all that was read.
+abbrev pub write-escape_into {𝓁} : write-escape_into-given {𝓁, _}
+write-escape_into = record {
+  loop-index = λ now.
+      let text = now.args.text.now in
+      let at = now.index-iterator.count in
+      (now.index-iterator.source ≡ drop at text) × at ≤ length text
+      × now.copied ≤ at × IsBoundary text now.copied
+      × (now.out.old ++ between text now.copied at ≡ now.args.out.old ++ escaped (take at text));
+}
+
+abbrev pub write-write_items {𝓁} : write-write_items-given {𝓁, _}
+write-write_items = record {
+  loop-item = λ now.
+      let left = value-Value-list-back now.item-iterator in
+      let all = value-Value-list-back now.args.items.now in
+      (are_finite left ≡ are_finite all)
+      × (now.out.old ++ items now.is_first left ≡ now.args.out.old ++ items true all);
+}
+
+abbrev pub write-write_fields {𝓁} : write-write_fields-given {𝓁, _}
+write-write_fields = record {
+  loop-key = λ now.
+      let left = value-Value-Object-pair-list-back now.key-iterator in
+      let all = value-Value-Object-pair-list-back now.args.map.now in
+      (have_finite left ≡ have_finite all)
+      × (now.out.old ++ fields now.is_first left ≡ now.args.out.old ++ fields true all);
+}

@@ -1,0 +1,13 @@
+-- SPDX-License-Identifier: MIT
+
+-- A clone of a JSON value equals the value.
+from RattleGenerated.Prelude use ThisTarget
+mod Clones {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Traits.Clone use IsEquality, same
+use Rattle.json.contracts {𝓁} as contracts
+
+pub same_numbers : IsEquality contracts.value-Number-impl-Clone-members.is_clone
+same_numbers _ _ it = it.1 record {}
+
+pub same_values : IsEquality contracts.value-Value-impl-Clone-members.is_clone
+same_values _ _ it = it.1 (same_numbers, same)

@@ -1,0 +1,82 @@
+-- SPDX-License-Identifier: MIT
+
+from RattleGenerated.Prelude use ThisTarget
+mod Typed {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.json.crate.needs {𝓁} as needs
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from Rattle.json.crate.proofs.Clones use same_values
+from Rattle.json.specs use first_named, is_named, others, same
+from Rattle.json.types use value-Value-Object-pair-list-view-back
+from RattleOwnership.References use RefValue
+from native.List use length, take
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+from text.TextBytes use bytes
+
+-- ---- Fields that were read already
+
+mod _ {A : Type 0} where
+  -- A name is among the fields exactly if it has a first one.
+  pub named_is : (name : List ℕ) (fields : List (List ℕ × A))
+      → elim (first_named name fields) [ some _ ↦ is_named name fields ≡ true | none ↦ is_named name fields ≡ false ]
+  named_is _ [] = refl
+  named_is name ((key , value) ∷ rest) = grind (named_is name rest)
+
+  -- One more field has been read.
+  pub one_more : (before : ℕ) (all rest : List A) (item : A)
+      → before + length (item ∷ rest) ≡ length all
+      → take before all ++ item ∷ rest ≡ all
+      → take (suc before) all ≡ take before all ++ item ∷ []
+  one_more zero _ _ _ _ e = grind (e)
+  one_more (suc _) [] _ _ len _ = absurd (omega only len)
+  one_more (suc before) (first ∷ all) rest item len e = grind (one_more before all rest item, len, e)
+
+  -- Leaving out a name that is there makes the list shorter.
+  pub others_most : (name : List ℕ) (fields : List (List ℕ × A)) → length (others name fields) ≤ length fields
+  others_most _ [] = omega
+  others_most name ((key , value) ∷ rest) = grind (others_most name rest)
+
+  pub others_fewer : (name : List ℕ) (fields : List (List ℕ × A)) (found : RefValue A)
+      → first_named name fields ≡ some found → length (others name fields) + 1 ≤ length fields
+  others_fewer _ [] _ e = absurd (cc only e)
+  others_fewer name ((key , value) ∷ rest) found e = grind (others_fewer name rest found, others_most name rest, e)
+
+-- ---- The goals
+
+pub typed-expect_fields-returns-then-not-is_allowed : needs.typed-expect_fields-returns-then-not-is_allowed-goal
+typed-expect_fields-returns-then-not-is_allowed k = grind (value-Value-Object-pair-list-view-back)
+
+pub typed-expect_fields-returns-then-is_some : needs.typed-expect_fields-returns-then-is_some-goal
+typed-expect_fields-returns-then-is_some k = grind (value-Value-Object-pair-list-view-back, named_is)
+
+pub typed-expect_fields-loop-key-preserved : needs.typed-expect_fields-loop-key-preserved-goal
+typed-expect_fields-loop-key-preserved k = grind (one_more, named_is, append_assoc)
+
+pub typed-expect_fields-returns : needs.typed-expect_fields-returns-goal
+typed-expect_fields-returns k = grind (value-Value-Object-pair-list-view-back)
+
+pub typed-tagged-returns : needs.typed-tagged-returns-goal
+typed-tagged-returns k = grind (value-Value-Object-pair-list-view-back)
+
+pub typed-untagged-returns-in_default : needs.typed-untagged-returns-in_default-goal
+typed-untagged-returns-in_default k = grind (value-Value-Object-pair-list-view-back)
+
+pub typed-untagged-returns-in-None : needs.typed-untagged-returns-in-None-goal
+typed-untagged-returns-in-None k = grind (value-Value-Object-pair-list-view-back)
+
+pub typed-untagged-loop-key-preserved : needs.typed-untagged-loop-key-preserved-goal
+typed-untagged-loop-key-preserved k = grind (append_assoc, same_values)
+
+pub typed-untagged-returns-then-saturating_add-len : needs.typed-untagged-returns-then-saturating_add-len-goal
+typed-untagged-returns-then-saturating_add-len k =
+    let fields = value-Value-Object-pair-list-view-back k.in-Object.field-0 in
+    let fewer = others_fewer (bytes "type") k.in-Object.field-0 k.in-Some.field-0 in
+    grind (fields, fewer, append-nil, value-Value-Object-pair-list-view-back)
+
+pub typed-untagged-returns : needs.typed-untagged-returns-goal
+typed-untagged-returns k =
+    let fields = value-Value-Object-pair-list-view-back k.in-Object.field-0 in
+    let fewer = others_fewer (bytes "type") k.in-Object.field-0 k.in-Some.field-0 in
+    grind (fields, fewer, append-nil, value-Value-Object-pair-list-view-back)

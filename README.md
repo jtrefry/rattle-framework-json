@@ -212,7 +212,7 @@ The first build takes 10 minutes or more, because it also checks the proofs of R
 ## Before you use it in production
 
 - **Rattle is a research preview.** Anthropic says that it has not been security audited and should not be used in production. The same is true of this library.
-- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It also proves that `as_i64` and `as_bool` return the value that the JSON holds, and `None` for any other type. For everything else, we use tests to check that the library does the right thing. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
+- **Know what the proof covers.** The compiler proves that this library is memory safe and can never panic. It also proves what most functions return. `to_string` writes exactly the JSON that stands for your value, and fails only if it holds a number that JSON does not have, such as infinity. `expect_fields` accepts an object only if it has no unknown field and none twice, and an error's path names the right field. Every method of `Dict` finds, adds and removes the entry that you asked for. You can read these rules in [specs/Lib.antt](specs/Lib.antt). The proof does not cover how JSON text is read, or the code that `#[derive]` writes for your types. We test those. [Rattle's threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) explains what the proofs assume.
 - **Running out of memory** still stops the program.
 
 ## More
