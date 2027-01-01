@@ -11,9 +11,11 @@ use crate::dict::Dict;
 use std::fmt;
 
 use crate::error::Error;
-use crate::value::{Number, Value};
+use crate::text::is_same;
+use crate::value::{first_named, Number, Value};
 
 ghost { from Rattle.std.specs.Fmt use message };
+ghost { from text.TextBytes use bytes };
 
 /// Failure while decoding a [`Value`] into a typed value.
 ///
@@ -26,7 +28,9 @@ pub struct DecodeError {
 
 impl DecodeError {
     /// Error at the current value, with a short reason.
-    pub fn new(message: &'static str) -> DecodeError {
+    pub fn new(message: &'static str) -> DecodeError
+        ensures { (result.path ≡ []) × (result.message ≡ message) }
+    {
         DecodeError {
             path: String::new(),
             message,
@@ -34,29 +38,40 @@ impl DecodeError {
     }
 
     /// Path from the root to the failing value, such as `$.user.email`.
-    pub fn path(&self) -> String {
-        format!("${}", self.path)
+    pub fn path(&self) -> String
+        ensures { result ≡ bytes "$" ++ self.now.path }
+    {
+        let mut path = String::from("$");
+        path.push_str(&self.path);
+        path
     }
 
     /// Reason text.
-    pub fn message(&self) -> &'static str {
+    pub fn message(&self) -> &'static str
+        ensures { result ≡ self.now.message }
+    {
         self.message
     }
 
     /// The same error, one object field further from the root.
-    pub fn within(self, field: &str) -> DecodeError {
-        DecodeError {
-            path: format!(".{}{}", field, self.path),
-            message: self.message,
-        }
+    pub fn within(self, field: &str) -> DecodeError
+        ensures { (result.path ≡ specs.in_field field.now self.path) × (result.message ≡ self.message) }
+    {
+        let mut path = String::from(".");
+        path.push_str(field);
+        path.push_str(&self.path);
+        DecodeError { path, message: self.message }
     }
 
     /// The same error, one array item further from the root.
-    pub fn within_index(self, index: usize) -> DecodeError {
-        DecodeError {
-            path: format!("[{}]{}", index, self.path),
-            message: self.message,
-        }
+    pub fn within_index(self, index: usize) -> DecodeError
+        ensures { (result.path ≡ specs.in_item index self.path) × (result.message ≡ self.message) }
+    {
+        let mut path = String::from("[");
+        path.push_str(&index.to_string());
+        path.push_str("]");
+        path.push_str(&self.path);
+        DecodeError { path, message: self.message }
     }
 }
 
@@ -125,25 +140,49 @@ pub fn field<T: FromJson>(value: &Value, name: &str) -> Result<T, DecodeError> {
 /// Check that `value` is an object whose keys are all in `allowed` and that no
 /// key repeats. Typed decoding refuses unknown fields so that a misspelled
 /// field fails loudly instead of being ignored.
-pub fn expect_fields(value: &Value, allowed: &[&str]) -> Result<(), DecodeError> {
+pub fn expect_fields(value: &Value, allowed: &[&str]) -> Result<(), DecodeError>
+    ensures {
+        elim result [
+            | Ok _ ↦ specs.has_only allowed.now value.now ≡ true
+            | Err _ ↦ specs.has_only allowed.now value.now ≡ false
+        ]
+    }
+{
     let Value::Object(map) = value else {
         return Err(DecodeError::new("expected an object"));
     };
-    for (index, (key, _)) in map.iter().enumerate() {
-        if !allowed.iter().any(|name| *name == key.as_str()) {
+    let mut before = 0usize;
+    for (key, _) in map {
+        if !is_allowed(key, allowed) {
             return Err(DecodeError::new("unknown field").within(key));
         }
-        if map.iter().take(index).any(|(earlier, _)| earlier == key) {
+        if first_named(map.get(..before).unwrap_or(&[]), key).is_some() {
             return Err(DecodeError::new("duplicate field").within(key));
         }
+        before = before.saturating_add(1);
     }
     Ok(())
+}
+
+/// Whether `key` is one of `allowed`.
+fn is_allowed(key: &str, allowed: &[&str]) -> bool
+    ensures { result ≡ specs.is_allowed key.now allowed.now }
+{
+    for name in allowed {
+        if is_same(name, key) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The JSON name of a field or variant: `type` for the Rattle name `r#type`.
 /// The keywords that have no such form take a line after them: `self_` is
 /// `self`. For the derives.
-pub fn json_name(field: &'static str) -> &'static str {
+#[total]
+pub fn json_name(field: &'static str) -> &'static str
+    ensures { result.now ≡ specs.json_name field.now }
+{
     match field {
         "self_" => "self",
         "super_" => "super",
@@ -153,7 +192,14 @@ pub fn json_name(field: &'static str) -> &'static str {
 }
 
 /// Text of a unit enum variant, for the [`FromJson`] derive.
-pub fn variant_name(value: &Value) -> Result<&str, DecodeError> {
+pub fn variant_name(value: &Value) -> Result<&str, DecodeError>
+    ensures {
+        elim value.now [
+            | types.value-Value.String text ↦ elim result [ Ok name ↦ name.now ≡ text | Err _ ↦ ⊥ ]
+            | _ ↦ elim result [ Ok _ ↦ ⊥ | Err error ↦ error.path ≡ [] ]
+        ]
+    }
+{
     match value {
         Value::String(text) => Ok(text.as_str()),
         _ => Err(DecodeError::new("expected a string")),
@@ -161,24 +207,43 @@ pub fn variant_name(value: &Value) -> Result<&str, DecodeError> {
 }
 
 /// Put the field `type` first in the object `inner`, for the [`ToJson`] derive.
-pub fn tagged(name: &str, inner: Value) -> Value {
+pub fn tagged(name: &str, inner: Value) -> Value
+    ensures { result ≡ specs.tagged name.now inner }
+{
     let mut fields = vec![("type".to_string(), Value::String(name.to_string()))];
-    if let Value::Object(rest) = inner {
-        fields.extend(rest);
+    if let Value::Object(mut rest) = inner {
+        fields.append(&mut rest);
     }
     Value::Object(fields)
 }
 
 /// Take the field `type` off an object, for the [`FromJson`] derive.
-pub fn untagged(value: &Value) -> Result<(String, Value), DecodeError> {
-    let name: String = field(value, "type")?;
+pub fn untagged(value: &Value) -> Result<(String, Value), DecodeError>
+    ensures {
+        elim result [
+            | Ok it ↦ specs.untagged value.now ≡ Some (it.0, specs.fields_of it.1)
+            | Err _ ↦ specs.untagged value.now ≡ None
+        ]
+    }
+{
     let Value::Object(map) = value else {
         return Err(DecodeError::new("expected an object"));
     };
-    if map.iter().filter(|(key, _)| key == "type").count() > 1 {
+    let name = match first_named(map, "type") {
+        Some(Value::String(name)) => name.clone(),
+        Some(_) => return Err(DecodeError::new("expected a string").within("type")),
+        None => return Err(DecodeError::new("missing field").within("type")),
+    };
+    let mut others = Vec::with_capacity(map.len());
+    for (key, item) in map {
+        if !is_same(key, "type") {
+            others.push((key.clone(), item.clone()));
+        }
+    }
+    if others.len().saturating_add(1) < map.len() {
         return Err(DecodeError::new("duplicate field").within("type"));
     }
-    Ok((name, Value::Object(map.iter().filter(|(key, _)| key != "type").cloned().collect())))
+    Ok((name, Value::Object(others)))
 }
 
 /// The struct of a variant with nothing to say but its name.
@@ -552,6 +617,31 @@ mod tests {
 
     fn task(text: &str) -> Result<Task, DecodeError> {
         from_value(&from_str(text).unwrap())
+    }
+
+    #[test]
+    fn the_first_field_that_does_not_fit_is_named() {
+        let path = |text: &str| expect_fields(&crate::from_str(text).unwrap(), &["a", "b"]).unwrap_err().path();
+        assert_eq!(path(r#"{"a":1,"c":2,"a":3}"#), "$.c");
+        assert_eq!(path(r#"{"a":1,"b":2,"a":3,"c":4}"#), "$.a");
+        assert_eq!(path("[1]"), "$");
+        assert!(expect_fields(&crate::from_str(r#"{"b":1,"a":2}"#).unwrap(), &["a", "b"]).is_ok());
+    }
+
+    #[test]
+    fn the_field_type_is_taken_off_once() {
+        let value = |text: &str| crate::from_str(text).unwrap();
+        let (name, rest) = untagged(&value(r#"{"a":1,"type":"join","b":[2]}"#)).unwrap();
+        assert_eq!((name.as_str(), rest), ("join", value(r#"{"a":1,"b":[2]}"#)));
+        for (text, message) in [
+            (r#"{"a":1}"#, "missing field"),
+            (r#"{"type":1}"#, "expected a string"),
+            (r#"{"type":"a","type":"b"}"#, "duplicate field"),
+        ] {
+            let error = untagged(&value(text)).unwrap_err();
+            assert_eq!((error.path().as_str(), error.message()), ("$.type", message), "{text}");
+        }
+        assert_eq!(untagged(&value("1")).unwrap_err().path(), "$");
     }
 
     #[test]

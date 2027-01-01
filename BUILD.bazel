@@ -36,7 +36,10 @@ rattle_library(
 [
     rattle_binary(
         name = name,
+        # What an app has: the files in proofs/ and specs/ are about this library.
+        proofs = ["//examples/common:proofs/Lib.antt"],
         root = "examples/" + name + ".rt",
+        specs = [],
         srcs = ["examples/" + name + ".rt"],
         deps = [
             ":json",

@@ -7,6 +7,8 @@
 //! what the program accepts. Doc comments become descriptions. Write a type's
 //! own doc comment below its `#[derive]`: the compiler hides one above it.
 
+ghost { from text.TextBytes use bytes };
+
 use crate::dict::Dict;
 
 use crate::{Map, Nothing, Number, Value};
@@ -40,7 +42,9 @@ pub struct Types {
 
 impl Types {
     /// No schemas yet.
-    pub fn new() -> Types {
+    pub fn new() -> Types
+        ensures { result.named ≡ [] }
+    {
         Types { named: Vec::new() }
     }
 
@@ -158,8 +162,14 @@ impl Types {
     }
 
     /// Every named schema, for `components.schemas` in OpenAPI.
-    pub fn to_map(&self) -> Map {
-        self.named.iter().map(|one| (one.name.clone(), one.schema.clone())).collect()
+    pub fn to_map(&self) -> Map
+        ensures { result ≡ specs.schemas self.now.named }
+    {
+        let mut out = Vec::with_capacity(self.named.len());
+        for one in &self.named {
+            out.push((one.name.clone(), one.schema.clone()));
+        }
+        out
     }
 }
 
@@ -169,26 +179,68 @@ impl Default for Types {
     }
 }
 
-fn reference(name: &str) -> Value {
-    object(vec![("$ref", text(&format!("#/components/schemas/{name}")))])
+fn reference(name: &str) -> Value
+    ensures { result ≡ specs.reference name.now }
+{
+    let mut path = String::from("#/components/schemas/");
+    path.push_str(name);
+    object(vec![("$ref", Value::String(path))])
 }
 
-fn object(fields: Vec<(&str, Value)>) -> Value {
-    Value::Object(fields.into_iter().map(|(name, value)| (name.to_string(), value)).collect())
+fn object(fields: Vec<(&str, Value)>) -> Value
+    ensures { result ≡ specs.object (specs.owned fields) }
+{
+    let mut out = Vec::with_capacity(fields.len());
+    for (name, value) in fields {
+        out.push((name.to_string(), value));
+    }
+    Value::Object(out)
 }
 
-fn text(value: &str) -> Value {
+fn text(value: &str) -> Value
+    ensures { result ≡ types.value-Value.String value.now }
+{
     Value::String(value.to_string())
 }
 
-fn of_type(name: &str) -> Value {
+fn of_type(name: &str) -> Value
+    ensures { result ≡ specs.of_type name.now }
+{
     object(vec![("type", text(name))])
 }
 
+/// The fields of a schema, with a `description` if there are docs.
+fn described(mut fields: Vec<(&str, Value)>, docs: &[&str]) -> Value
+    ensures { (words : List ℕ) × specs.Words docs.now [] words × (result ≡ specs.object (specs.described words (specs.owned fields))) }
+{
+    let words = words_of(docs);
+    if !words.is_empty() {
+        fields.push(("description", Value::String(words)));
+    }
+    object(fields)
+}
+
+/// The lines of a doc comment as one text, without the empty ones.
+fn words_of(docs: &[&str]) -> String
+    ensures { specs.Words docs.now [] result }
+{
+    let mut words = String::new();
+    for line in docs {
+        let line = line.trim();
+        if !line.is_empty() {
+            if !words.is_empty() {
+                words.push_str(" ");
+            }
+            words.push_str(line);
+        }
+    }
+    words
+}
+
 fn describe(schema: &mut Value, docs: &[&str]) {
-    let lines: Vec<&str> = docs.iter().map(|line| line.trim()).filter(|line| !line.is_empty()).collect();
-    if let (Value::Object(fields), false) = (schema, lines.is_empty()) {
-        fields.push(("description".to_string(), Value::String(lines.join(" "))));
+    let words = words_of(docs);
+    if let (Value::Object(fields), false) = (schema, words.is_empty()) {
+        fields.push(("description".to_string(), Value::String(words)));
     }
 }
 
@@ -207,34 +259,53 @@ pub fn schema_field<T: Schema>(types: &mut Types, name: &'static str, docs: &[&s
 }
 
 /// Describe a struct, for the derive.
-pub fn schema_struct(docs: &[&str], fields: Vec<Field>) -> Value {
-    let required = fields.iter().filter(|field| field.required).map(|field| text(field.name)).collect();
-    let properties = fields.into_iter().map(|field| (field.name.to_string(), field.schema)).collect();
-    let mut schema = object(vec![
-        ("type", text("object")),
-        ("properties", Value::Object(properties)),
-        ("required", Value::Array(required)),
-        ("additionalProperties", Value::Bool(false)),
-    ]);
-    describe(&mut schema, docs);
-    schema
+pub fn schema_struct(docs: &[&str], fields: Vec<Field>) -> Value
+    ensures {
+        (words : List ℕ) × specs.Words docs.now [] words
+        × (result ≡ specs.object (specs.described words (specs.struct_parts fields)))
+    }
+{
+    let mut required = Vec::new();
+    let mut properties = Vec::with_capacity(fields.len());
+    for Field { name, schema, required: is_required } in fields {
+        if is_required {
+            required.push(text(name));
+        }
+        properties.push((name.to_string(), schema));
+    }
+    described(
+        vec![
+            ("type", text("object")),
+            ("properties", Value::Object(properties)),
+            ("required", Value::Array(required)),
+            ("additionalProperties", Value::Bool(false)),
+        ],
+        docs,
+    )
 }
 
 /// Describe an enum of unit variants, for the derive.
-pub fn schema_enum(docs: &[&str], variants: &[&str]) -> Value {
-    let mut schema = object(vec![
-        ("type", text("string")),
-        ("enum", Value::Array(variants.iter().map(|name| text(name)).collect())),
-    ]);
-    describe(&mut schema, docs);
-    schema
+pub fn schema_enum(docs: &[&str], variants: &[&str]) -> Value
+    ensures {
+        (words : List ℕ) × specs.Words docs.now [] words
+        × (result ≡ specs.object (specs.described words (specs.enum_parts variants.now)))
+    }
+{
+    let mut names = Vec::with_capacity(variants.len());
+    for name in variants {
+        names.push(text(name));
+    }
+    described(vec![("type", text("string")), ("enum", Value::Array(names))], docs)
 }
 
 /// Describe an enum of structs, for the derive.
-pub fn schema_choice(docs: &[&str], choices: Vec<Value>) -> Value {
-    let mut schema = object(vec![("anyOf", Value::Array(choices))]);
-    describe(&mut schema, docs);
-    schema
+pub fn schema_choice(docs: &[&str], choices: Vec<Value>) -> Value
+    ensures {
+        (words : List ℕ) × specs.Words docs.now [] words
+        × (result ≡ specs.object (specs.described words ((bytes "anyOf", specs.array choices) ∷ [])))
+    }
+{
+    described(vec![("anyOf", Value::Array(choices))], docs)
 }
 
 /// Describe the struct of the variant `tag`, for the derive. A struct used

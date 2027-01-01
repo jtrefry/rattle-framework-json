@@ -1,0 +1,9 @@
+-- SPDX-License-Identifier: MIT
+
+from RattleGenerated.Prelude use ThisTarget
+mod Values {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.json.crate.needs {𝓁} as needs
+from Rattle.json.types use value-Value-Object-pair-list-view-back
+
+pub value-impl-Value-get-returns : needs.value-impl-Value-get-returns-goal
+value-impl-Value-get-returns k = grind (value-Value-Object-pair-list-view-back)

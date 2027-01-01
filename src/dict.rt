@@ -13,6 +13,8 @@ use std::collections::btree_map::{self, BTreeMap};
 use std::fmt::{self, Debug, Formatter};
 use std::lang::rust::LoosePartialEq;
 
+ghost { from native.Bool use eqb };
+
 /// A map in the order of its keys. No method panics.
 #[keyed_by(Ord)]
 #[derive(Clone, Drop)]
@@ -22,17 +24,23 @@ pub struct Dict<K: Ord + ExactClone, V> {
 
 impl<K: Ord + ExactClone + Drop, V: Drop> Dict<K, V> {
     /// An empty map.
-    pub fn new() -> Dict<K, V> {
+    pub fn new() -> Dict<K, V>
+        ensures { specs.btree.entries result.map ≡ [] }
+    {
         Dict { map: BTreeMap::new() }
     }
 
     /// How many entries there are.
-    pub fn len(&self) -> usize {
+    pub fn len(&self) -> usize
+        ensures { result ≡ length (specs.btree.entries self.now.map) }
+    {
         self.map.len()
     }
 
     /// Whether there are no entries.
-    pub fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool
+        ensures { result ≡ eqb (length (specs.btree.entries self.now.map)) 0 }
+    {
         self.map.len() == 0
     }
 
@@ -40,6 +48,7 @@ impl<K: Ord + ExactClone + Drop, V: Drop> Dict<K, V> {
     pub fn get<Q: OrdQuery>(&self, key: Q) -> Option<&V>
     where
         K: OrdKey<Q>,
+        ensures { specs.btree.seen result ≡ specs.btree.lookup (specs.against Q-Ord.cmp K-Borrow.borrowed key) (specs.btree.entries self.now.map) }
     {
         self.map.get(key)
     }
@@ -48,6 +57,10 @@ impl<K: Ord + ExactClone + Drop, V: Drop> Dict<K, V> {
     pub fn get_mut<Q: OrdQuery>(&mut self, key: Q) -> Option<&mut V>
     where
         K: OrdKey<Q>,
+        ensures was {
+            specs.lent_old result ≡ specs.btree.lookup (specs.against Q-Ord.cmp K-Borrow.borrowed key) (specs.btree.entries self.old.map)
+        }
+        ensures becomes { specs.btree.Lends K-Ord.cmp self.old.map self.new.map (specs.against Q-Ord.cmp K-Borrow.borrowed key) result }
     {
         self.map.get_mut(key)
     }
@@ -56,12 +69,18 @@ impl<K: Ord + ExactClone + Drop, V: Drop> Dict<K, V> {
     pub fn contains_key<Q: OrdQuery>(&self, key: Q) -> bool
     where
         K: OrdKey<Q>,
+        ensures { result ≡ specs.btree.has (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.now.map }
     {
         self.map.contains_key(key)
     }
 
     /// Put `value` at `key`, and return what was there.
-    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+    pub fn insert(&mut self, key: K, value: V) -> Option<V>
+        ensures {
+            (result ≡ specs.btree.lookup (K-Ord.cmp key) (specs.btree.entries self.old.map))
+            × specs.btree.Alters K-Ord.cmp self.old.map self.new.map (K-Ord.cmp key) (Some (key, value)) (Some value)
+        }
+    {
         self.map.insert(key, value)
     }
 
@@ -69,32 +88,50 @@ impl<K: Ord + ExactClone + Drop, V: Drop> Dict<K, V> {
     pub fn remove<Q: OrdQuery>(&mut self, key: Q) -> Option<V>
     where
         K: OrdKey<Q>,
+        ensures {
+            let query = specs.against Q-Ord.cmp K-Borrow.borrowed key in
+            (result ≡ specs.btree.lookup query (specs.btree.entries self.old.map))
+            × specs.btree.Alters K-Ord.cmp self.old.map self.new.map query None None
+        }
     {
         self.map.remove(key)
     }
 
     /// The value at `key`, which is `value` if there was none.
-    pub fn or_insert(&mut self, key: K, value: V) -> &mut V {
+    pub fn or_insert(&mut self, key: K, value: V) -> &mut V
+        ensures was { result.old ≡ specs.or_else (specs.btree.lookup (K-Ord.cmp key) (specs.btree.entries self.old.map)) value }
+        ensures becomes {
+            specs.btree.Alters K-Ord.cmp self.old.map self.new.map (K-Ord.cmp key) (Some (key, result.new)) (Some result.new)
+        }
+    {
         self.map.entry(key).or_insert(value)
     }
 
     /// Take out every entry.
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self)
+        ensures { specs.btree.entries self.new.map ≡ [] }
+    {
         self.map.clear();
     }
 
     /// Each key, in order.
-    pub fn keys(&self) -> btree_map::Keys<'_, K, V> {
+    pub fn keys(&self) -> btree_map::Keys<'_, K, V>
+        ensures { result ≡ specs.walking.all_of (specs.btree.keys (specs.btree.entries self.now.map)) }
+    {
         self.map.keys()
     }
 
     /// Each key and value, in order.
-    pub fn iter(&self) -> btree_map::Iter<'_, K, V> {
+    pub fn iter(&self) -> btree_map::Iter<'_, K, V>
+        ensures { result ≡ specs.walking.all_of (specs.btree.entries self.now.map) }
+    {
         self.map.iter()
     }
 
     /// Each value, in the order of the keys.
-    pub fn values(&self) -> btree_map::Values<'_, K, V> {
+    pub fn values(&self) -> btree_map::Values<'_, K, V>
+        ensures { result ≡ specs.walking.all_of (specs.btree.values (specs.btree.entries self.now.map)) }
+    {
         self.map.values()
     }
 }

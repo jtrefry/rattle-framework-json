@@ -1,0 +1,43 @@
+-- SPDX-License-Identifier: MIT
+
+from RattleGenerated.Prelude use ThisTarget
+mod Schemas {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.json.crate.needs {𝓁} as needs
+from Prim.Native.Nat use ℕ
+from Rattle.json.crate.proofs.Clones use same_values
+from Rattle.json.specs use owned
+from Rattle.json.types use value-Value
+from RattleOwnership.References use RefValue
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+owned_more : (fields more : List (RefValue (List ℕ) × value-Value)) → owned (fields ++ more) ≡ owned fields ++ owned more
+owned_more [] _ = refl
+owned_more ((name , value) ∷ rest) more = grind (owned_more rest more)
+
+pub schema-impl-Types-to_map-loop-one-preserved : needs.schema-impl-Types-to_map-loop-one-preserved-goal
+schema-impl-Types-to_map-loop-one-preserved k = grind (append_assoc, same_values)
+
+pub schema-object-returns : needs.schema-object-returns-goal
+schema-object-returns k = grind (append-nil)
+
+pub schema-object-loop-name-preserved : needs.schema-object-loop-name-preserved-goal
+schema-object-loop-name-preserved k = grind (append_assoc)
+
+pub schema-described-returns : needs.schema-described-returns-goal
+schema-described-returns k = (k.words_of-words.result, k.words_of-words.ensures.value, grind (owned_more, append_assoc))
+
+pub schema-schema_struct-loop-name-preserved : needs.schema-schema_struct-loop-name-preserved-goal
+schema-schema_struct-loop-name-preserved k = grind (append_assoc)
+
+pub schema-schema_struct-returns : needs.schema-schema_struct-returns-goal
+schema-schema_struct-returns k = (k.described.ensures.value.0, k.described.ensures.value.1, grind (append-nil))
+
+pub schema-schema_enum-returns : needs.schema-schema_enum-returns-goal
+schema-schema_enum-returns k = (k.described.ensures.value.0, k.described.ensures.value.1, grind (append-nil))
+
+pub schema-impl-Types-to_map-returns : needs.schema-impl-Types-to_map-returns-goal
+schema-impl-Types-to_map-returns k = grind (append-nil)
+
+pub schema-schema_enum-loop-name-preserved : needs.schema-schema_enum-loop-name-preserved-goal
+schema-schema_enum-loop-name-preserved k = grind (append_assoc)

@@ -17,6 +17,7 @@ mod dict_tests;
 mod error;
 mod parse;
 mod schema;
+mod text;
 mod typed;
 mod value;
 mod write;

@@ -2,6 +2,8 @@
 
 //! JSON values.
 
+use crate::text::is_same;
+
 /// JSON object. Keys keep insertion order.
 pub type Map = Vec<(String, Value)>;
 
@@ -47,12 +49,11 @@ pub enum Value {
 impl Value {
     /// Object field, if this value is an object.
     #[never_panics]
-    pub fn get(&self, key: &str) -> Option<&Value> {
+    pub fn get(&self, key: &str) -> Option<&Value>
+        ensures { elim self.now [ types.value-Value.Object map ↦ result ≡ specs.first_named key.now (types.value-Value-Object-pair-list-view map) | _ ↦ result ≡ None ] }
+    {
         match self {
-            Value::Object(map) => map
-                .iter()
-                .find(|(name, _)| name == key)
-                .map(|(_, value)| value),
+            Value::Object(map) => first_named(map, key),
             _ => None,
         }
     }
@@ -70,12 +71,31 @@ impl Value {
 
     /// String, if this value is a string.
     #[never_panics]
-    pub fn as_str(&self) -> Option<&str> {
+    pub fn as_str(&self) -> Option<&str>
+        ensures {
+            elim self.now [
+                | types.value-Value.String text ↦ elim result [ Some it ↦ it.now ≡ text | None ↦ ⊥ ]
+                | _ ↦ result ≡ None
+            ]
+        }
+    {
         match self {
             Value::String(value) => Some(value.as_str()),
             _ => None,
         }
     }
+}
+
+/// The value of the first field called `name`.
+pub(crate) fn first_named<'a>(map: &'a [(String, Value)], name: &str) -> Option<&'a Value>
+    ensures { result ≡ specs.first_named name.now map.now }
+{
+    for (key, value) in map {
+        if is_same(key, name) {
+            return Some(value);
+        }
+    }
+    None
 }
 
 #[cfg(test)]

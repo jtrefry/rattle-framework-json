@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+
+//! How long the main functions take. `maraca bench` builds and runs this
+//! program, and reads the lines that it prints:
+//! `BENCH <function> <nanoseconds for one call> <MB per second>`.
+
+#![dialect(Rust)]
+
+use std::hint::black_box;
+use std::time::Instant;
+
+use json::{expect_fields, from_str, to_string, Dict, Value};
+
+const ROUNDS: u32 = 7;
+
+/// The fastest of some rounds, since everything else on the computer can only
+/// make a round slower.
+fn measure(name: &str, calls: u32, bytes: usize, work: impl Fn()) {
+    let mut best = f64::MAX;
+    for _ in 0..ROUNDS {
+        let start = Instant::now();
+        for _ in 0..calls {
+            work();
+        }
+        let each = start.elapsed().as_nanos() as f64 / calls as f64;
+        if each < best {
+            best = each;
+        }
+    }
+    println!("BENCH {name} {best:.1} {:.1}", bytes as f64 * 1000.0 / best);
+}
+
+fn main() {
+    let item = r#"{"id":12345,"name":"A caf\u00e9 in Oslo","tags":["food","coffee"],"open":true,"rating":4.5,"note":null}"#;
+    let text = format!("[{}]", vec![item; 100].join(","));
+    let value = from_str(&text).unwrap();
+    measure("from_str", 500, text.len(), || {
+        black_box(from_str(black_box(&text)).is_ok());
+    });
+    measure("to_string", 500, text.len(), || {
+        black_box(to_string(black_box(&value)).is_ok());
+    });
+
+    let one: Value = from_str(item).unwrap();
+    let allowed = ["id", "name", "tags", "open", "rating", "note"];
+    measure("expect_fields", 50_000, item.len(), || {
+        black_box(expect_fields(black_box(&one), &allowed).is_ok());
+    });
+
+    let mut names = Dict::new();
+    for number in 0..1_000u32 {
+        names.insert(format!("name{number}"), number);
+    }
+    measure("dict_get", 50_000, 7, || {
+        black_box(names.get(black_box("name500")));
+    });
+}
